@@ -44,6 +44,20 @@ test("turns a validation answer into ApiError with field messages", async () => 
   });
 });
 
+test("keeps the error code and how long to wait", async () => {
+  const send = (async () =>
+    new Response('{"message":"No","code":"too_many_attempts"}', {
+      status: 429,
+      headers: { "Retry-After": "120" },
+    })) as typeof fetch;
+  const client = createApiClient({ baseUrl: "/v1", fetch: send });
+  await assert.rejects(client.get("/x"), { code: "too_many_attempts", retryAfter: 120 });
+  await assert.rejects(fake(502, "<html>").client.get("/x"), {
+    code: undefined,
+    retryAfter: undefined,
+  });
+});
+
 test("handles empty and non-JSON answers", async () => {
   assert.equal(await fake(204, "").client.delete("/x"), undefined);
   await assert.rejects(fake(200, "<html>").client.get("/x"), ApiError);

@@ -2,9 +2,21 @@
 export class ApiError extends Error {
   readonly status: number;
   readonly errors: Record<string, string[]>;
+  /** A stable name for the refusal, to choose the text shown; `message` is the server's own. */
+  readonly code: string | undefined;
+  /** Seconds to wait, when the server says so. */
+  readonly retryAfter: number | undefined;
 
-  constructor(status: number, message: string, errors: Record<string, string[]> = {}) {
+  constructor(
+    status: number,
+    message: string,
+    errors: Record<string, string[]> = {},
+    code?: string,
+    retryAfter?: number,
+  ) {
     super(message);
+    this.code = code;
+    this.retryAfter = retryAfter;
     this.name = "ApiError";
     this.status = status;
     this.errors = errors;
@@ -66,8 +78,19 @@ export function createApiClient(options: ApiClientOptions) {
     const data = parseJson(text);
 
     if (!response.ok) {
-      const error = (data ?? {}) as { message?: string; errors?: Record<string, string[]> };
-      throw new ApiError(response.status, error.message ?? response.statusText, error.errors);
+      const error = (data ?? {}) as {
+        message?: string;
+        errors?: Record<string, string[]>;
+        code?: string;
+      };
+      const wait = Number(response.headers.get("Retry-After"));
+      throw new ApiError(
+        response.status,
+        error.message ?? response.statusText,
+        error.errors,
+        error.code,
+        wait > 0 ? wait : undefined,
+      );
     }
     if (text !== "" && data === undefined) {
       throw new ApiError(response.status, "The server did not answer with JSON.");
