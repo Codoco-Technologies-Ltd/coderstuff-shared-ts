@@ -1,0 +1,36 @@
+# Publishes to GitHub Packages when a tag "v<version in package.json>" is pushed.
+name: publish
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          registry-url: https://npm.pkg.github.com
+          scope: "@codoco-technologies-ltd"
+      - run: test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+      - run: npm ci
+      - run: npm run lint && npm run typecheck && npm test && npm run build
+      - run: npm publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Prove that a separate project can install what was just published.
+      - run: |
+          mkdir "$RUNNER_TEMP/consumer" && cp "$NPM_CONFIG_USERCONFIG" "$RUNNER_TEMP/consumer/.npmrc" && cd "$RUNNER_TEMP/consumer"
+          npm init -y > /dev/null
+          npm install "@codoco-technologies-ltd/shared-ts@${GITHUB_REF_NAME#v}"
+          node --input-type=module -e 'const m = await import("@codoco-technologies-ltd/shared-ts"); if (!m.createApiClient || !m.tokens) process.exit(1)'
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

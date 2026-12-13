@@ -6,7 +6,8 @@
     "noUncheckedIndexedAccess": true,
     "allowImportingTsExtensions": true,
     "rewriteRelativeImportExtensions": true,
-    "types": ["node"]
+    "types": ["node"],
+    "lib": ["es2024", "dom"]
   },
   "include": ["src"]
 }
